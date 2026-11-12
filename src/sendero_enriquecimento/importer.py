@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Any
 
 
+PROCESS_NUMBER_RE = re.compile(r"\b\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}\b")
+
+
 def slug(value: str) -> str:
     normalized = unicodedata.normalize("NFKD", value)
     ascii_value = normalized.encode("ascii", "ignore").decode("ascii")
@@ -36,12 +39,52 @@ def _canonical_class(value: Any) -> str | None:
     return re.sub(r"\s+", " ", str(value).replace("\n", " ").strip()).upper()
 
 
-def _record(row: dict[str, Any], source_row: int, campaign: str) -> dict[str, Any]:
+def _case_key(value: Any) -> str:
+    if value is None:
+        return ""
+    return re.sub(r"\s+", " ", str(value).replace("\n", " ").strip()).casefold()
+
+
+def read_case_sheet(path: Path) -> dict[str, Any]:
+    """Lê uma ficha Campo/Resposta/Fonte sem alterar o arquivo."""
+    if not path.is_file():
+        raise ValueError(f"Ficha do processo não encontrada: {path}")
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(path, read_only=True, data_only=True)
+    worksheet = workbook.active
+    fields: dict[str, dict[str, Any]] = {}
+    for row in worksheet.iter_rows(min_row=2, values_only=True):
+        values = list(row[:3]) + [None, None, None]
+        field, answer, source = values[:3]
+        if field in (None, ""):
+            continue
+        fields[_case_key(field)] = {"value": answer, "source": source}
+
+    process_value = fields.get("número do processo", {}).get("value")
+    process_match = PROCESS_NUMBER_RE.search(str(process_value or ""))
+    return {
+        "source": str(path),
+        "process_number": process_match.group(0) if process_match else None,
+        "company_name": fields.get("razão social", {}).get("value"),
+        "company_document": fields.get("cnpj", {}).get("value"),
+        "fields": fields,
+    }
+
+
+def _record(
+    row: dict[str, Any],
+    source_row: int,
+    campaign: str,
+    case_metadata: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     credit_class = _canonical_class(_first(row, "CLASSE"))
     creditor = _first(row, "CREDORES")
     return {
         "target_id": f"{slug(campaign)}-{slug(credit_class or 'SEM-CLASSE')}-{source_row:04d}",
         "campaign": campaign,
+        "case_name": (case_metadata or {}).get("company_name"),
+        "case_document": (case_metadata or {}).get("company_document"),
         "source_row": source_row,
         "class": credit_class,
         "creditor_name": str(creditor).strip() if creditor is not None else None,
@@ -57,7 +100,8 @@ def _record(row: dict[str, Any], source_row: int, campaign: str) -> dict[str, An
             "PROPOSTA 90% DO CREDITO (trabalhista) 200% do QGC ou 50% a receber",
         ),
         "lawyers_initial": _first(row, "ADVOGADOS"),
-        "process_number": None,
+        "process_number": (case_metadata or {}).get("process_number"),
+        "case_sheet": (case_metadata or {}).get("source"),
         "document_path": None,
         "enrichment_status": "AGUARDANDO_DOCUMENTOS",
         "review_required": False,
@@ -65,10 +109,18 @@ def _record(row: dict[str, Any], source_row: int, campaign: str) -> dict[str, An
     }
 
 
-def import_targets(source: Path, output_dir: Path, campaign: str | None = None) -> dict[str, Any]:
+def import_targets(
+    source: Path,
+    output_dir: Path,
+    campaign: str | None = None,
+    case_sheet: Path | None = None,
+) -> dict[str, Any]:
     from openpyxl import load_workbook
 
+    if not source.is_file():
+        raise ValueError(f"Planilha de alvos não encontrada: {source}")
     campaign_name = campaign or source.stem
+    case_metadata = read_case_sheet(case_sheet) if case_sheet else {}
     workbook = load_workbook(source, read_only=True, data_only=False)
     worksheet = workbook.active
     header_values = next(worksheet.iter_rows(min_row=1, max_row=1, values_only=True))
@@ -83,7 +135,7 @@ def import_targets(source: Path, output_dir: Path, campaign: str | None = None) 
         if _first(row, "CREDORES") in (None, ""):
             skipped.append({"source_row": source_row, "reason": "CREDORES vazio"})
             continue
-        record = _record(row, source_row, campaign_name)
+        record = _record(row, source_row, campaign_name, case_metadata)
         if record["class"] is None:
             skipped.append({"source_row": source_row, "reason": "CLASSE não reconhecida"})
             continue
@@ -102,6 +154,8 @@ def import_targets(source: Path, output_dir: Path, campaign: str | None = None) 
                 fieldnames=[
                     "target_id",
                     "campaign",
+                    "case_name",
+                    "case_document",
                     "source_row",
                     "class",
                     "creditor_name",
@@ -112,6 +166,7 @@ def import_targets(source: Path, output_dir: Path, campaign: str | None = None) 
                     "proposal_labor",
                     "lawyers_initial",
                     "process_number",
+                    "case_sheet",
                     "document_path",
                     "enrichment_status",
                     "review_required",
@@ -123,6 +178,10 @@ def import_targets(source: Path, output_dir: Path, campaign: str | None = None) 
     summary = {
         "source": str(source),
         "campaign": campaign_name,
+        "case_sheet": case_metadata.get("source"),
+        "process_number": case_metadata.get("process_number"),
+        "case_name": case_metadata.get("company_name"),
+        "case_document": case_metadata.get("company_document"),
         "records_imported": len(records),
         "records_skipped": len(skipped),
         "by_class": {class_name: len(class_records) for class_name, class_records in by_class.items()},

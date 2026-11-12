@@ -30,6 +30,16 @@ pip install -e .
 sendero-enriquecimento inspect-workbook caminho/para/alvos.xlsx
 ```
 
+Para vincular a fila ao processo e à falência, informe também a ficha do processo:
+
+```bash
+sendero-enriquecimento import-targets \
+  caminho/para/alvos.xlsx \
+  --campaign "BANCO CREFISUL" \
+  --case-sheet caminho/para/"BANCO CREFISUL - FICHA DO PROCESSO.xlsx" \
+  --output-dir data/working/banco-crefisul
+```
+
 O acesso ao SMB deve ser montado pelo sistema operacional e exposto ao futuro container como somente leitura. Credenciais, tokens e dados reais não devem ser versionados.
 
 Para buscar em uma rede de documentos grande, informe o número do processo. O filtro é aplicado ao caminho antes da abertura dos arquivos:

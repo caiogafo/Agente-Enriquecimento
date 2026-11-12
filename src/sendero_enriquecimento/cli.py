@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .document_search import search_documents
 from .importer import import_targets
+from .outputs import create_load_workbooks
 
 def inspect_workbook(path: Path) -> dict:
     """Lê a estrutura da planilha sem editar o arquivo."""
@@ -50,6 +51,27 @@ def main() -> None:
     import_parser.add_argument("path", type=Path)
     import_parser.add_argument("--output-dir", type=Path, required=True)
     import_parser.add_argument("--campaign", type=str, default=None)
+    import_parser.add_argument(
+        "--case-sheet",
+        type=Path,
+        default=None,
+        help="ficha Campo/Resposta/Fonte da falência",
+    )
+
+    output_parser = subparsers.add_parser(
+        "create-load-workbooks",
+        help="cria cópias novas da template, uma por classe",
+    )
+    output_parser.add_argument("--template", type=Path, required=True)
+    output_parser.add_argument("--queue", type=Path, required=True)
+    output_parser.add_argument("--output-dir", type=Path, required=True)
+    output_parser.add_argument("--campaign", type=str, required=True)
+    output_parser.add_argument(
+        "--date",
+        type=str,
+        default=None,
+        help="data DD_MM_AAAA; por padrão usa a data atual",
+    )
 
     search_parser = subparsers.add_parser(
         "search-documents", help="pesquisa somente dentro de uma pasta de documentos"
@@ -74,7 +96,14 @@ def main() -> None:
         print(json.dumps(inspect_workbook(args.path), ensure_ascii=False, indent=2, default=str))
     elif args.command == "import-targets":
         try:
-            summary = import_targets(args.path, args.output_dir, args.campaign)
+            summary = import_targets(
+                args.path,
+                args.output_dir,
+                args.campaign,
+                args.case_sheet,
+            )
+        except (FileNotFoundError, ValueError) as error:
+            raise SystemExit(str(error)) from error
         except ModuleNotFoundError as error:
             if error.name == "openpyxl":
                 raise SystemExit(
@@ -83,6 +112,25 @@ def main() -> None:
                 ) from error
             raise
         print(json.dumps(summary, ensure_ascii=False, indent=2))
+    elif args.command == "create-load-workbooks":
+        from datetime import datetime
+
+        try:
+            output_date = (
+                datetime.strptime(args.date, "%d_%m_%Y").date()
+                if args.date
+                else None
+            )
+            manifest = create_load_workbooks(
+                args.template,
+                args.queue,
+                args.output_dir,
+                args.campaign,
+                output_date,
+            )
+        except (FileExistsError, FileNotFoundError, ValueError) as error:
+            raise SystemExit(str(error)) from error
+        print(json.dumps(manifest, ensure_ascii=False, indent=2))
     elif args.command == "search-documents":
         try:
             result = search_documents(
