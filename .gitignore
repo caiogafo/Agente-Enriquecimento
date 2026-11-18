@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+.env
+data/raw/
+data/working/
+data/outputs/
+data/uploads/
+logs/
+Testes/
+*.egg-info/
+.codex/
+.agents/
+.aws/

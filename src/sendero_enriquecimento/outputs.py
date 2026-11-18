@@ -1,0 +1,215 @@
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import zipfile
+import xml.etree.ElementTree as ET
+from datetime import date
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from pathlib import Path
+from typing import Any
+
+from .enrichment import is_valid_cpf_cnpj
+from .importer import slug
+
+
+def _filename_part(value: str) -> str:
+    return re.sub(r"\s+", " ", str(value).strip()).upper()
+
+
+def _reference_lawyer_entries(lawyers: Any, oab: Any) -> list[str]:
+    names = [
+        re.sub(r"^advogado\(a\):\s*", "", part, flags=re.IGNORECASE).strip(" ;/—-")
+        for part in re.split(r"\s*;\s*", str(lawyers or ""))
+        if part.strip(" ;/—-")
+    ]
+    oabs = [part.strip(" ;/—-") for part in re.split(r"\s*;\s*", str(oab or "")) if part.strip(" ;/—-")]
+    if not names or names == ["—"]:
+        return []
+    if len(names) == len(oabs):
+        return [f"{name} - OAB/SP {number}" for name, number in zip(names, oabs)]
+    if oabs:
+        return [f"{name} - OAB/SP {', '.join(oabs)}" for name in names]
+    return names
+
+
+MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+ET.register_namespace("", MAIN_NS)
+
+
+def _money(value: Any) -> Decimal | None:
+    if value in (None, ""):
+        return None
+    try:
+        return Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def _proposal(record: dict[str, Any]) -> Decimal | None:
+    # As planilhas de carga de referência usam 45% do valor a receber para
+    # ambas as classes. O cálculo é feito aqui para não transportar fórmulas
+    # com referências às linhas da planilha de alvos.
+    receivable = _money(record.get("receivable_value"))
+    return (receivable * Decimal("0.45")).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    ) if receivable is not None else None
+
+
+def _set_cell_value(cell: ET.Element, value: Any) -> None:
+    for child in list(cell):
+        cell.remove(child)
+    cell.attrib.pop("t", None)
+    if value in (None, ""):
+        return
+    if isinstance(value, Decimal):
+        value = format(value, "f")
+        ET.SubElement(cell, f"{{{MAIN_NS}}}v").text = value
+        return
+    cell.set("t", "inlineStr")
+    inline = ET.SubElement(cell, f"{{{MAIN_NS}}}is")
+    ET.SubElement(inline, f"{{{MAIN_NS}}}t").text = str(value)
+
+
+def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> None:
+    """Preenche a primeira aba sem regravar os demais XMLs do XLSX."""
+    with zipfile.ZipFile(path, "r") as source:
+        parts = {name: source.read(name) for name in source.namelist()}
+
+    sheet_name = "xl/worksheets/sheet1.xml"
+    root = ET.fromstring(parts[sheet_name])
+    ns = {"m": MAIN_NS}
+    rows = root.findall(".//m:sheetData/m:row", ns)
+    row_by_number = {int(row.attrib["r"]): row for row in rows}
+    if len(records) > sum(number >= 4 for number in row_by_number):
+        raise ValueError(
+            f"A template comporta {sum(number >= 4 for number in row_by_number)} "
+            f"linhas de carga, mas a fila contém {len(records)} registros"
+        )
+
+    columns = {
+        "B": _filename_part(campaign) + " - {class}",
+        "D": "FALENCIA",
+        "F": "creditor_name",
+        "H": "class",
+        "M": "modality",
+        "N": "assinatura",
+        "G": "cpf_cnpj",
+        "Q": "qgc_value",
+        "S": "receivable_value",
+        "T": "proposal",
+        "U": "proposal",
+        "AI": "reference_office",
+        "AJ": "reference_assignee",
+        "AU": "obs",
+    }
+    for offset, record in enumerate(records, start=4):
+        row = row_by_number[offset]
+        cells = {cell.attrib["r"][:-len(str(offset))]: cell for cell in row.findall("m:c", ns)}
+        for column, source_key in columns.items():
+            cell = cells.get(column)
+            if cell is None:
+                continue
+            if column == "B":
+                value = source_key.replace("{class}", _filename_part(record["class"]))
+            elif column == "D":
+                value = "FALENCIA"
+            elif column == "N":
+                value = "assinatura"
+            elif column == "G":
+                # Candidatos extraídos de OCR não são confirmação de identidade.
+                # O campo só será preenchido após validação humana explícita.
+                candidate = record.get("reference_cpf_cnpj") or record.get("cpf_cnpj_confirmed")
+                if not candidate:
+                    valid_candidates = [
+                        item for item in record.get("cpf_cnpj_candidates", [])
+                        if is_valid_cpf_cnpj(str(item))
+                    ]
+                    candidate = valid_candidates[0] if len(valid_candidates) == 1 else None
+                value = candidate if candidate and is_valid_cpf_cnpj(str(candidate)) else None
+            elif column == "AI":
+                # Escritório não faz parte da carga solicitada.
+                value = None
+            elif column == "AJ":
+                value = record.get("reference_assignee")
+            elif column == "AU":
+                lawyers: list[str] = []
+                for lawyer in record.get("lawyers", []):
+                    if lawyer and lawyer not in lawyers:
+                        lawyers.append(str(lawyer))
+                if record.get("reference_lawyers"):
+                    for lawyer_note in _reference_lawyer_entries(
+                        record.get("reference_lawyers"), record.get("reference_oab")
+                    ):
+                        if lawyer_note not in lawyers:
+                            lawyers.append(lawyer_note)
+                value = "; ".join(lawyers) if lawyers else None
+            elif source_key == "proposal":
+                value = _proposal(record)
+            elif column in {"Q", "S"}:
+                value = _money(record.get(source_key))
+            else:
+                value = record.get(source_key)
+                if column == "M" and value:
+                    value = str(value).strip().capitalize()
+            _set_cell_value(cell, value)
+
+    parts[sheet_name] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    temporary = path.with_name(f".{path.name}.tmp")
+    with zipfile.ZipFile(temporary, "w", compression=zipfile.ZIP_DEFLATED) as target:
+        for name, content in parts.items():
+            target.writestr(name, content)
+    temporary.replace(path)
+
+
+def create_load_workbooks(
+    template: Path,
+    queue_json: Path,
+    output_dir: Path,
+    campaign: str,
+    output_date: date | None = None,
+) -> dict[str, Any]:
+    """Cria cópias novas da template, sem editar ou sobrescrever a original."""
+    if not template.is_file():
+        raise ValueError(f"Template não encontrada: {template}")
+    if not queue_json.is_file():
+        raise ValueError(f"Fila não encontrada: {queue_json}")
+
+    payload = json.loads(queue_json.read_text(encoding="utf-8"))
+    records = payload.get("records", [])
+    classes = sorted({record.get("class") for record in records if record.get("class")})
+    if not classes:
+        raise ValueError("A fila não contém classes para gerar planilhas")
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    stamp = (output_date or date.today()).strftime("%d_%m_%Y")
+    outputs: list[str] = []
+    for class_name in classes:
+        filename = f"({_filename_part(campaign)} - {_filename_part(class_name)}) PLANILHA DE CARGA {stamp}.xlsx"
+        destination = output_dir / filename
+        if destination.exists():
+            raise FileExistsError(
+                f"A planilha já existe e não será sobrescrita: {destination}"
+            )
+        class_records = [record for record in records if record.get("class") == class_name]
+        shutil.copy2(template, destination)
+        _populate_copy(destination, class_records, campaign)
+        outputs.append(str(destination))
+
+    manifest = {
+        "template": str(template),
+        "queue": str(queue_json),
+        "campaign": campaign,
+        "type": "PLANILHA DE CARGA",
+        "outputs": outputs,
+        "records_by_class": {
+            class_name: sum(1 for record in records if record.get("class") == class_name)
+            for class_name in classes
+        },
+    }
+    (output_dir / "manifesto-carga.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return manifest

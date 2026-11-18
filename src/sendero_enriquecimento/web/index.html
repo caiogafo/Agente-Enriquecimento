@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AgentScope · Sendero</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand"><span class="brand-mark">A</span><div><strong>AgentScope</strong><small>Sendero Invest</small></div></div>
+        <div class="top-status"><span class="dot"></span> Ambiente local <span class="divider"></span> Enriquecimento</div>
+      </header>
+
+      <section class="hero">
+        <div><p class="eyebrow">WORKSPACE DE ANÁLISE</p><h1>Enriquecimento de créditos</h1><p class="lede">Conduza o fluxo completo com evidências rastreáveis: da planilha de alvos às planilhas de carga.</p></div>
+        <div class="hero-card"><span>PIPELINE</span><b>4 etapas</b><small>Importar · Buscar · Analisar · Gerar</small></div>
+      </section>
+
+      <form id="run-form">
+        <section class="grid two">
+          <article class="card"><div class="card-head"><div class="step">01</div><div><h2>Campanha</h2><p>Arquivos e identificação da fila</p></div></div>
+            <label>Nome da campanha<input name="campaign" placeholder="Ex.: BANCO CREFISUL" required /></label>
+            <label>Planilha de alvos<input type="file" name="target_file" accept=".xlsx,.xls" required /><span class="hint">A planilha é copiada para a área de trabalho local.</span></label>
+            <label>Ficha do processo <span class="muted">opcional</span><input type="file" name="case_file" accept=".xlsx,.xls" /><span class="hint">Use quando a falência/processo estiverem em uma ficha separada.</span></label>
+          </article>
+          <article class="card"><div class="card-head"><div class="step">02</div><div><h2>Agente</h2><p>Modelo e profundidade da análise</p></div></div>
+            <label>Modelo<select name="model" id="model"></select></label>
+            <div class="inline-fields"><label>Máx. evidências<input name="max_results" type="number" min="1" value="100" /></label><label>Credores específicos <span class="muted">opcional</span><input name="creditors" placeholder="Nome 1, Nome 2" /></label></div>
+            <label class="check-label" style="display:flex;gap:10px;align-items:flex-start;background:#0e2325;border:1px solid #23564d;border-radius:10px;padding:11px"><input style="width:16px;margin:2px 0 0;accent-color:#48d5ae" type="checkbox" name="fast_mode" checked /><span><b>Modo rápido para fila inteira</b><small style="display:block;color:#82aaa4;font-weight:400;font-size:11px;line-height:1.4;margin-top:3px">Preserva as evidências e gera revisão humana sem executar 60 inferências locais. Para usar o AgentScope, desmarque ou informe credores específicos.</small></span></label>
+            <div class="notice"><span>✦</span><div><b>Evidência primeiro</b><p>O agente recebe somente documentos já localizados e deve citar páginas e marcar incertezas.</p></div></div>
+          </article>
+        </section>
+        <section class="card sources"><div class="card-head"><div class="step">03</div><div><h2>Fontes configuradas</h2><p>O pipeline usa os caminhos técnicos do projeto</p></div></div><div class="source-row"><span>Painel Sendero</span><code id="panel-path">carregando…</code></div><div class="source-row"><span>Template de carga</span><code id="template-path">carregando…</code></div></section>
+        <div class="actions"><button id="run-button" type="submit"><span>Executar enriquecimento</span><span class="arrow">→</span></button><span class="action-note">A execução acontece em segundo plano. Você poderá acompanhar cada etapa abaixo.</span></div>
+      </form>
+
+      <section class="card activity"><div class="activity-head"><div><p class="eyebrow">MONITORAMENTO</p><h2>Atividade do pipeline</h2></div><span id="status-pill" class="pill ready">Pronto</span></div><div id="progress-line" class="progress-line"><span></span></div><div id="logs" class="logs"><div class="empty">Envie uma planilha para iniciar o enriquecimento.</div></div><div id="result" class="result hidden"></div></section>
+      <footer>AgentScope local · Os arquivos originais não são sobrescritos.</footer>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>
