@@ -206,6 +206,7 @@ def _server_reference_roots(panel_root: Path, campaign: str | None = None) -> li
         technology = gvfs_originacao / "3. TECNOLOGIA E ENRIQUECIMENTO"
         if campaign:
             campaign_dirs = [
+                technology / "ORIGINAÇÃO 5.0/ENRIQUECIMENTO/APROVADAS" / campaign,
                 technology / "ORIGINAÇÃO 5.0/ENRIQUECIMENTO/ATUALIZAÇÃO ANTIGAS" / campaign,
                 technology / "ORIGINAÇÃO 5.0/ENRIQUECIMENTO/ATUALIZAÇÃO E INCLUSÕES - CAMPANHAS ANTIGAS" / campaign,
             ]
@@ -241,7 +242,11 @@ def read_reference_workbook(path: Path) -> list[dict[str, Any]]:
 
 def _reference_fields(row: dict[str, Any], path: Path) -> dict[str, Any]:
     name_process = str(row.get("name_process") or "")
-    identifiers = [
+    # Em APROVADAS, planilhas de carga/atualização não são fontes de busca.
+    # Relatórios e planilhas auxiliares, como Advogados e Cessões, podem ser.
+    filename = path.name.casefold()
+    forbidden_reference = "planilha de carga" in filename or "atualiza" in filename
+    identifiers = [] if forbidden_reference else [
         value for value in dict.fromkeys(CPF_CNPJ_RE.findall(name_process))
         if _valid_cpf_cnpj(value)
     ]

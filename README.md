@@ -48,7 +48,7 @@ sendero-enriquecimento import-targets \
   --output-dir data/working/banco-crefisul
 ```
 
-O acesso ao SMB deve ser montado pelo sistema operacional e exposto ao futuro container como somente leitura. Credenciais, tokens e dados reais não devem ser versionados. A pasta `ENRIQUECIMENTO/APROVADAS` não é pesquisada para evidências: seus arquivos são resultados finais/templates.
+O acesso ao SMB deve ser montado pelo sistema operacional e exposto ao futuro container como somente leitura. Credenciais, tokens e dados reais não devem ser versionados. A pasta `ENRIQUECIMENTO/APROVADAS` pode fornecer CPF/CNPJ, advogado/OAB e referências de cessão, desde que o arquivo não seja uma planilha de carga ou de atualização. Esses arquivos de carga/atualização não são usados como fonte de busca.
 
 Para buscar em uma rede de documentos grande, informe o número do processo. O filtro é aplicado ao caminho antes da abertura dos arquivos:
 
