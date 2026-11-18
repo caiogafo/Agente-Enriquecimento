@@ -185,3 +185,38 @@ def search_many_documents(
             if len(results[query]) >= max_results:
                 break
     return results
+
+
+def crawl_lawyer_evidence(
+    root: Path,
+    queries: list[str],
+    max_results: int = 10,
+) -> dict[str, list[dict[str, Any]]]:
+    """Busca uma vez por página e associa trechos de advogado/OAB ao credor."""
+    if not root.is_dir():
+        raise ValueError(f"Pasta de documentos não encontrada: {root}")
+    prepared = {query: _terms(query) for query in queries if _terms(query)}
+    results = {query: [] for query in prepared}
+    pages: list[tuple[Path, int | None, str]] = []
+    for path in _safe_files(root):
+        try:
+            pages.extend((path, page, text) for page, text in _text_pages(path))
+        except Exception:
+            continue
+    for path, page_number, text in pages:
+        normalized = _normalize(text)
+        if "advog" not in normalized and "oab" not in normalized:
+            continue
+        snippet = _snippet(text, [term for term in ("advog", "oab") if term in normalized])
+        for query, query_terms in prepared.items():
+            matched = sum(term in normalized for term in query_terms)
+            required = 1 if len(query_terms) == 1 else max(2, len(query_terms) // 2)
+            if matched < required or len(results[query]) >= max_results:
+                continue
+            results[query].append({
+                "document": str(path),
+                "page": page_number,
+                "matched_terms": query_terms,
+                "snippet": snippet,
+            })
+    return results

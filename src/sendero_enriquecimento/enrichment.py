@@ -8,7 +8,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from .document_search import search_many_documents
+from .document_search import crawl_lawyer_evidence, search_many_documents
 
 
 CPF_CNPJ_RE = re.compile(
@@ -431,8 +431,9 @@ def enrich_queue_from_panel(
     searches: dict[str, list[dict[str, Any]]] = {query: [] for query in queries}
     for folder in folders:
         partial = search_many_documents(folder, queries, max_results=max_results)
+        lawyer_partial = crawl_lawyer_evidence(folder, queries, max_results=5)
         for query, evidence in partial.items():
-            searches[query].extend(evidence)
+            searches[query].extend(lawyer_partial.get(query, []) + evidence)
             searches[query] = searches[query][:max_results]
 
     enriched: list[dict[str, Any]] = []

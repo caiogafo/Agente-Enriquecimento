@@ -35,6 +35,26 @@ def _reference_lawyer_entries(lawyers: Any, oab: Any) -> list[str]:
     return names
 
 
+STATUS_VALUE = "ATENDENTES - INCIAR ABORDAGEM"
+
+
+def _unique_valid_identifiers(records: list[dict[str, Any]]) -> set[str]:
+    occurrences: dict[str, set[int]] = {}
+    for index, record in enumerate(records):
+        values = set()
+        for value in [record.get("reference_cpf_cnpj"), record.get("cpf_cnpj_confirmed")]:
+            if value and is_valid_cpf_cnpj(str(value)):
+                values.add(re.sub(r"\D", "", str(value)))
+        values.update(
+            re.sub(r"\D", "", str(value))
+            for value in record.get("cpf_cnpj_candidates", [])
+            if is_valid_cpf_cnpj(str(value))
+        )
+        for value in values:
+            occurrences.setdefault(value, set()).add(index)
+    return {value for value, indexes in occurrences.items() if len(indexes) == 1}
+
+
 MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 ET.register_namespace("", MAIN_NS)
 
@@ -120,7 +140,9 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
         "T": "proposal",
         "U": "proposal",
         "AU": "obs",
+        "AN": "situacao",
     }
+    unique_identifiers = _unique_valid_identifiers(records)
     for offset, record in enumerate(records, start=4):
         row = row_by_number[offset]
         cells = {cell.attrib["r"][:-len(str(offset))]: cell for cell in row.findall("m:c", ns)}
@@ -132,6 +154,8 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
                 value = source_key.replace("{class}", _filename_part(record["class"]))
             elif column == "D":
                 value = "FALENCIA"
+            elif column == "AN":
+                value = STATUS_VALUE
             elif column == "G":
                 # Candidatos extraídos de OCR não são confirmação de identidade.
                 # O campo só será preenchido após validação humana explícita.
@@ -142,7 +166,8 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
                         if is_valid_cpf_cnpj(str(item))
                     ]
                     candidate = valid_candidates[0] if len(valid_candidates) == 1 else None
-                value = candidate if candidate and is_valid_cpf_cnpj(str(candidate)) else None
+                normalized = re.sub(r"\D", "", str(candidate or ""))
+                value = candidate if normalized in unique_identifiers else None
             elif column == "AU":
                 lawyers: list[str] = []
                 for lawyer in record.get("lawyers", []):
