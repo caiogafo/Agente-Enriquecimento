@@ -126,7 +126,6 @@ def _originacao_campaign_folders(originacao_root: Path, campaigns: set[str]) -> 
     candidates: list[Path] = []
     technology = originacao_root / "3. TECNOLOGIA E ENRIQUECIMENTO"
     bases = [
-        technology / "ORIGINAÇÃO 5.0/ENRIQUECIMENTO/APROVADAS",
         technology / "ORIGINAÇÃO 5.0/ENRIQUECIMENTO/ATUALIZAÇÃO ANTIGAS",
         technology / "ORIGINAÇÃO 5.0/ENRIQUECIMENTO/ATUALIZAÇÃO E INCLUSÕES - CAMPANHAS ANTIGAS",
     ]
@@ -207,14 +206,10 @@ def _server_reference_roots(panel_root: Path, campaign: str | None = None) -> li
         technology = gvfs_originacao / "3. TECNOLOGIA E ENRIQUECIMENTO"
         if campaign:
             campaign_dirs = [
-                technology / "ORIGINAÇÃO 5.0/ENRIQUECIMENTO/APROVADAS" / campaign,
                 technology / "ORIGINAÇÃO 5.0/ENRIQUECIMENTO/ATUALIZAÇÃO ANTIGAS" / campaign,
                 technology / "ORIGINAÇÃO 5.0/ENRIQUECIMENTO/ATUALIZAÇÃO E INCLUSÕES - CAMPANHAS ANTIGAS" / campaign,
             ]
             roots.extend(path for path in campaign_dirs if path.is_dir())
-        if technology.is_dir():
-            roots.append(technology)
-        roots.append(gvfs_originacao)
     roots.append(panel_root)
     return roots
 
@@ -396,9 +391,9 @@ def enrich_queue_from_panel(
 ) -> dict[str, Any]:
     """Busca a fila nas pastas da campanha no Painel e na Originação.
 
-    Os dois compartilhamentos são tratados como raízes permitidas. Em cada
-    raiz, somente diretórios cujo nome corresponde a uma campanha da fila são
-    pesquisados; o restante do servidor não é percorrido para extrair conteúdo.
+    O Painel e as pastas históricas de atualização são raízes permitidas. A
+    pasta ENRIQUECIMENTO/APROVADAS é deliberadamente excluída da busca: seus
+    arquivos são resultados finais/templates e não fonte de evidências.
     """
     if not queue_json.is_file():
         raise ValueError(f"Fila não encontrada: {queue_json}")
@@ -410,7 +405,7 @@ def enrich_queue_from_panel(
         f"/run/user/{os.getuid()}/gvfs/smb-share:server=10.100.0.3,share=originacao"
     )
     if originacao_root.is_dir():
-        search_roots.append(originacao_root)
+        search_roots.append(originacao_root / "3. TECNOLOGIA E ENRIQUECIMENTO")
 
     folders: list[Path] = find_campaign_folders(panel_root, campaigns)
     if originacao_root.is_dir():

@@ -21,11 +21,13 @@ MVP para transformar planilhas de alvos em planilhas de enriquecimento com dados
 5. Separar resultados confiáveis, ausentes e pendentes de revisão.
 6. Gerar as planilhas finais de restituição e trabalhista.
 
-As planilhas de carga são sempre cópias novas da template. O gerador preenche os
-campos já disponíveis na fila (campanha, falência, credor, classe, modalidade,
-valor QGC, valor a receber e proposta calculada) e mantém campos sem evidência
-em branco. Os valores são gravados como números, com o estilo monetário da
-template, para serem exibidos em reais. A template original nunca é sobrescrita.
+As planilhas de carga são sempre cópias novas dos arquivos finais aprovados por
+classe quando eles existem. O gerador preenche os campos automatizados
+(campanha, falência, credor, classe, modalidade, valor QGC, valor a receber e
+proposta calculada) e mantém campos sem evidência em branco. `PA Fechamento`,
+`PA Responsável`, `Escritório` e `Cessionária` são campos manuais e não são
+alterados. Os valores são gravados como números, com o estilo monetário da
+planilha, para serem exibidos em reais. A original nunca é sobrescrita.
 
 ## Desenvolvimento
 
@@ -46,7 +48,7 @@ sendero-enriquecimento import-targets \
   --output-dir data/working/banco-crefisul
 ```
 
-O acesso ao SMB deve ser montado pelo sistema operacional e exposto ao futuro container como somente leitura. Credenciais, tokens e dados reais não devem ser versionados.
+O acesso ao SMB deve ser montado pelo sistema operacional e exposto ao futuro container como somente leitura. Credenciais, tokens e dados reais não devem ser versionados. A pasta `ENRIQUECIMENTO/APROVADAS` não é pesquisada para evidências: seus arquivos são resultados finais/templates.
 
 Para buscar em uma rede de documentos grande, informe o número do processo. O filtro é aplicado ao caminho antes da abertura dos arquivos:
 

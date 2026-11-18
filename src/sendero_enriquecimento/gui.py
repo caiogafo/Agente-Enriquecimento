@@ -17,6 +17,7 @@ from .outputs import create_load_workbooks
 
 PANEL_RELATIVE = "ferramentas/PAINEL SENDERO"
 TEMPLATE_NAME = "(XXXXXXXXXX- XXXXXXXXXX)PLANILHA DE CARGA ou ATUALIZAÇÃO.xlsx"
+APPROVED_RELATIVE = "originacao/3. TECNOLOGIA E ENRIQUECIMENTO/ORIGINAÇÃO 5.0/ENRIQUECIMENTO/APROVADAS"
 
 
 def _gvfs_share(share: str) -> Path:
@@ -37,6 +38,22 @@ def _default_template() -> Path:
             return candidate
     # Mantém a mensagem de erro útil caso a montagem ainda não esteja disponível.
     return candidates[0]
+
+
+def _approved_templates(campaign: str) -> dict[str, Path]:
+    approved = _gvfs_share(APPROVED_RELATIVE) / campaign
+    if not approved.is_dir():
+        return {}
+    result: dict[str, Path] = {}
+    for path in approved.glob("*.xlsx"):
+        if path.name.startswith("~$") or "PLANILHA DE CARGA" not in path.name.upper():
+            continue
+        stem = path.stem.casefold()
+        if "restitui" in stem:
+            result["RESTITUIÇÃO"] = path
+        elif "trabalh" in stem:
+            result["TRABALHISTA"] = path
+    return result
 
 
 class SenderoApp(tk.Tk):
@@ -187,13 +204,13 @@ class SenderoApp(tk.Tk):
 
         threading.Thread(target=worker, daemon=True).start()
 
-    def _values(self) -> tuple[Path, str, Path | None, Path, Path, Path, Path]:
+    def _values(self) -> tuple[Path, str, Path | None, Path, Path | dict[str, Path], Path, Path]:
         target = Path(self.target_var.get().strip())
         campaign = self.campaign_var.get().strip()
         case_sheet = Path(self.case_sheet_var.get().strip()) if self.case_sheet_var.get().strip() else None
         project = Path.cwd()
         panel = _default_panel()
-        template = _default_template()
+        template = _approved_templates(campaign) or _default_template()
         campaign_slug = slug(campaign).lower() or "campanha"
         queue_dir = project / "data" / "working" / campaign_slug
         output_dir = project / "data" / "outputs" / campaign_slug

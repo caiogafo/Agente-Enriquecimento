@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from datetime import date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 from .enrichment import is_valid_cpf_cnpj
 from .importer import slug
@@ -100,8 +100,6 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
         "S": "receivable_value",
         "T": "proposal",
         "U": "proposal",
-        "AI": "reference_office",
-        "AJ": "reference_assignee",
         "AU": "obs",
     }
     for offset, record in enumerate(records, start=4):
@@ -128,11 +126,6 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
                     ]
                     candidate = valid_candidates[0] if len(valid_candidates) == 1 else None
                 value = candidate if candidate and is_valid_cpf_cnpj(str(candidate)) else None
-            elif column == "AI":
-                # Escritório não faz parte da carga solicitada.
-                value = None
-            elif column == "AJ":
-                value = record.get("reference_assignee")
             elif column == "AU":
                 lawyers: list[str] = []
                 for lawyer in record.get("lawyers", []):
@@ -164,15 +157,22 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
 
 
 def create_load_workbooks(
-    template: Path,
+    template: Path | Mapping[str, Path],
     queue_json: Path,
     output_dir: Path,
     campaign: str,
     output_date: date | None = None,
 ) -> dict[str, Any]:
     """Cria cópias novas da template, sem editar ou sobrescrever a original."""
-    if not template.is_file():
-        raise ValueError(f"Template não encontrada: {template}")
+    if isinstance(template, Path):
+        if not template.is_file():
+            raise ValueError(f"Template não encontrada: {template}")
+    elif not template:
+        raise ValueError("Nenhuma template de resultado foi configurada")
+    else:
+        missing = [str(path) for path in template.values() if not path.is_file()]
+        if missing:
+            raise ValueError("Templates não encontradas: " + ", ".join(missing))
     if not queue_json.is_file():
         raise ValueError(f"Fila não encontrada: {queue_json}")
 
@@ -186,6 +186,16 @@ def create_load_workbooks(
     stamp = (output_date or date.today()).strftime("%d_%m_%Y")
     outputs: list[str] = []
     for class_name in classes:
+        if isinstance(template, Path):
+            class_template = template
+        else:
+            class_key = re.sub(r"[^a-z0-9]+", " ", str(class_name).casefold()).strip()
+            class_template = next(
+                (path for key, path in template.items() if re.sub(r"[^a-z0-9]+", " ", str(key).casefold()).strip() == class_key),
+                None,
+            )
+            if class_template is None:
+                raise ValueError(f"Nenhuma template de resultado para a classe: {class_name}")
         filename = f"({_filename_part(campaign)} - {_filename_part(class_name)}) PLANILHA DE CARGA {stamp}.xlsx"
         destination = output_dir / filename
         if destination.exists():
@@ -193,12 +203,12 @@ def create_load_workbooks(
                 f"A planilha já existe e não será sobrescrita: {destination}"
             )
         class_records = [record for record in records if record.get("class") == class_name]
-        shutil.copy2(template, destination)
+        shutil.copy2(class_template, destination)
         _populate_copy(destination, class_records, campaign)
         outputs.append(str(destination))
 
     manifest = {
-        "template": str(template),
+        "template": {key: str(path) for key, path in template.items()} if isinstance(template, Mapping) else str(template),
         "queue": str(queue_json),
         "campaign": campaign,
         "type": "PLANILHA DE CARGA",

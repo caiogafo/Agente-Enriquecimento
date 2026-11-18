@@ -21,6 +21,7 @@ from .outputs import create_load_workbooks
 
 PANEL_RELATIVE = "ferramentas/PAINEL SENDERO"
 TEMPLATE_NAME = "(XXXXXXXXXX- XXXXXXXXXX)PLANILHA DE CARGA ou ATUALIZAÇÃO.xlsx"
+APPROVED_RELATIVE = "originacao/3. TECNOLOGIA E ENRIQUECIMENTO/ORIGINAÇÃO 5.0/ENRIQUECIMENTO/APROVADAS"
 WEB_DIR = Path(__file__).resolve().parent / "web"
 PROJECT_DIR = Path.cwd()
 
@@ -44,6 +45,27 @@ def _default_template() -> Path:
         if candidate.is_file():
             return candidate
     return candidates[0]
+
+
+def _approved_templates(campaign: str) -> dict[str, Path]:
+    """Retorna somente os arquivos finais aprovados usados como templates.
+
+    Esses arquivos são copiados como ponto de partida, mas nunca entram na
+    busca de documentos/evidências do enriquecimento.
+    """
+    approved = _gvfs_share(APPROVED_RELATIVE) / campaign
+    if not approved.is_dir():
+        return {}
+    result: dict[str, Path] = {}
+    for path in approved.glob("*.xlsx"):
+        if path.name.startswith("~$") or "PLANILHA DE CARGA" not in path.name.upper():
+            continue
+        stem = path.stem.casefold()
+        if "restitui" in stem:
+            result["RESTITUIÇÃO"] = path
+        elif "trabalh" in stem:
+            result["TRABALHISTA"] = path
+    return result
 
 
 MODEL_OPTIONS = {
@@ -98,7 +120,7 @@ def _pipeline(fields: dict[str, str], target: Path, case_sheet: Path | None) -> 
     queue_dir = PROJECT_DIR / "data" / "working" / campaign_slug
     output_dir = PROJECT_DIR / "data" / "outputs" / campaign_slug
     panel = _default_panel()
-    template = _default_template()
+    template = _approved_templates(campaign) or _default_template()
 
     def progress(message: str) -> None:
         JOB.log(message)
