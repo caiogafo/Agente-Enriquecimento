@@ -436,7 +436,13 @@ def enrich_queue_from_panel(
     searches: dict[str, list[dict[str, Any]]] = {query: [] for query in queries}
     for folder in folders:
         partial = search_many_documents(folder, queries, max_results=max_results)
-        lawyer_partial = crawl_lawyer_evidence(folder, queries, max_results=5)
+        # A planilha auxiliar aprovada é a fonte preferencial de advogado/OAB.
+        # Só percorremos as páginas novamente quando ela não existe.
+        lawyer_partial = (
+            crawl_lawyer_evidence(folder, queries, max_results=5)
+            if reference_workbook is None
+            else {query: [] for query in queries}
+        )
         for query, evidence in partial.items():
             searches[query].extend(lawyer_partial.get(query, []) + evidence)
             searches[query] = searches[query][:max_results]
