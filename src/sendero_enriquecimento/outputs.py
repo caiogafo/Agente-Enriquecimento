@@ -93,8 +93,8 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
         "D": "FALENCIA",
         "F": "creditor_name",
         "H": "class",
-        "M": "modality",
-        "N": "assinatura",
+        "M": "process_strategy",
+        "N": "payment_type",
         "G": "cpf_cnpj",
         "Q": "qgc_value",
         "S": "receivable_value",
@@ -113,8 +113,6 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
                 value = source_key.replace("{class}", _filename_part(record["class"]))
             elif column == "D":
                 value = "FALENCIA"
-            elif column == "N":
-                value = "assinatura"
             elif column == "G":
                 # Candidatos extraídos de OCR não são confirmação de identidade.
                 # O campo só será preenchido após validação humana explícita.
@@ -138,13 +136,17 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
                         if lawyer_note not in lawyers:
                             lawyers.append(lawyer_note)
                 value = "; ".join(lawyers) if lawyers else None
+            elif column == "M":
+                value = record.get("process_strategy") or record.get("modality")
+            elif column == "N":
+                value = record.get("payment_type") or record.get("modality")
             elif source_key == "proposal":
                 value = _proposal(record)
             elif column in {"Q", "S"}:
                 value = _money(record.get(source_key))
             else:
                 value = record.get(source_key)
-                if column == "M" and value:
+                if column in {"M", "N"} and value:
                     value = str(value).strip().capitalize()
             _set_cell_value(cell, value)
 

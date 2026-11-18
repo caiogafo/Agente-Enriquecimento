@@ -89,6 +89,8 @@ def _record(
         "class": credit_class,
         "creditor_name": str(creditor).strip() if creditor is not None else None,
         "modality": _first(row, "MODALIDADE"),
+        "process_strategy": _first(row, "ESTRATÉGIA PROCESSUAL", "ESTRATEGIA PROCESSUAL"),
+        "payment_type": _first(row, "TIPO DE PAGAMENTO", "TIPO PAGAMENTO", "MODALIDADE"),
         "qgc_value": _first(row, "VALOR QGC"),
         "receivable_value": _first(row, "VALOR A RECEBER TOTAL DO CREDITO"),
         "proposal_restitution": _first(
@@ -160,6 +162,8 @@ def import_targets(
                     "class",
                     "creditor_name",
                     "modality",
+                    "process_strategy",
+                    "payment_type",
                     "qgc_value",
                     "receivable_value",
                     "proposal_restitution",

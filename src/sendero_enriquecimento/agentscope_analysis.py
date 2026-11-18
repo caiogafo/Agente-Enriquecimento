@@ -8,12 +8,40 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable
 
+from .enrichment import is_valid_cpf_cnpj
+
 
 SYSTEM_PROMPT = """Você é o Analista de Cessões Trabalhistas da Sendero Invest.
 Analise somente as evidências fornecidas. Não invente motivos, valores, datas ou
 partes. Diferencie fato comprovado, indício e informação ausente. Explique quem
 cedeu, quem recebeu o crédito, o motivo somente quando o documento disser isso,
 e se existe evidência de pagamento anterior. Cite sempre as páginas."""
+
+
+def _specialist_snapshot(record: dict[str, Any]) -> dict[str, Any]:
+    """Consolida os especialistas determinísticos antes da análise semântica."""
+    candidates = [
+        str(value) for value in record.get("cpf_cnpj_candidates", [])
+        if is_valid_cpf_cnpj(str(value))
+    ]
+    confirmed = record.get("cpf_cnpj_confirmed")
+    if confirmed and is_valid_cpf_cnpj(str(confirmed)):
+        candidates = [str(confirmed)]
+    lawyers = [str(value) for value in record.get("lawyers", []) if value]
+    if record.get("lawyers_initial"):
+        lawyers.append(str(record["lawyers_initial"]))
+    return {
+        "cpf_cnpj": {"value": candidates[0] if len(candidates) == 1 else None, "candidates": list(dict.fromkeys(candidates))},
+        "classe": record.get("class"),
+        "estrategia_processual": record.get("process_strategy"),
+        "tipo_pagamento": record.get("payment_type") or record.get("modality"),
+        "valores": {
+            "qgc": record.get("qgc_value"),
+            "a_receber": record.get("receivable_value"),
+            "proposta": record.get("proposal_restitution") or record.get("proposal_labor"),
+        },
+        "advogados": list(dict.fromkeys(lawyers)),
+    }
 
 
 def _analysis_evidence(record: dict[str, Any]) -> list[dict[str, Any]]:
@@ -109,6 +137,7 @@ async def _run(
         context = {
             "credor": record.get("creditor_name"),
             "classe": record.get("class"),
+            "especialistas": _specialist_snapshot(record),
             "referencia": {
                 "cessao": record.get("reference_assignment"),
                 "observacao": record.get("reference_observation"),
@@ -136,6 +165,7 @@ async def _run(
             "target_id": record.get("target_id"),
             "creditor_name": record.get("creditor_name"),
             "analysis": _response_text(response),
+            "specialists": _specialist_snapshot(record),
         })
         if progress_callback:
             progress_callback(index + 1, len(records), str(record.get("creditor_name") or ""))
@@ -196,6 +226,7 @@ async def _run_hermes(
         context = {
             "credor": record.get("creditor_name"),
             "classe": record.get("class"),
+            "especialistas": _specialist_snapshot(record),
             "referencia": {
                 "cessao": record.get("reference_assignment"),
                 "observacao": record.get("reference_observation"),
@@ -217,6 +248,7 @@ async def _run_hermes(
             "target_id": record.get("target_id"),
             "creditor_name": record.get("creditor_name"),
             "analysis": text,
+            "specialists": _specialist_snapshot(record),
         })
         if progress_callback:
             progress_callback(index + 1, len(records), str(record.get("creditor_name") or ""))
@@ -290,6 +322,7 @@ def write_fast_review_analysis(
                 f"{', '.join(pages) if pages else 'não identificadas'}. "
                 "Revisão humana necessária; nenhuma conclusão foi inferida pelo modelo."
             ),
+            "specialists": _specialist_snapshot(record),
         })
     result = {
         "provider": "evidence_only",
