@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import copy
 import re
 import shutil
 import zipfile
@@ -82,11 +83,29 @@ def _populate_copy(path: Path, records: list[dict[str, Any]], campaign: str) -> 
     ns = {"m": MAIN_NS}
     rows = root.findall(".//m:sheetData/m:row", ns)
     row_by_number = {int(row.attrib["r"]): row for row in rows}
-    if len(records) > sum(number >= 4 for number in row_by_number):
-        raise ValueError(
-            f"A template comporta {sum(number >= 4 for number in row_by_number)} "
-            f"linhas de carga, mas a fila contém {len(records)} registros"
-        )
+    data_rows = [number for number, row in row_by_number.items() if number >= 4 and row.findall("m:c", ns)]
+    last_data_row = max(data_rows, default=3)
+    required_last_row = 3 + len(records)
+    if required_last_row > last_data_row:
+        source_row = row_by_number[last_data_row]
+        for number in range(last_data_row + 1, required_last_row + 1):
+            new_row = copy.deepcopy(source_row)
+            new_row.set("r", str(number))
+            for cell in new_row.findall("m:c", ns):
+                column = re.match(r"[A-Z]+", cell.attrib.get("r", ""))
+                if not column:
+                    continue
+                cell.set("r", f"{column.group(0)}{number}")
+                for child in list(cell):
+                    cell.remove(child)
+                cell.attrib.pop("t", None)
+            root.find(".//m:sheetData", ns).append(new_row)
+            row_by_number[number] = new_row
+        dimension = root.find("m:dimension", ns)
+        if dimension is not None:
+            match = re.match(r"([A-Z]+\d+):([A-Z]+)\d+", dimension.attrib.get("ref", ""))
+            if match:
+                dimension.set("ref", f"{match.group(1)}:{match.group(2)}{required_last_row}")
 
     columns = {
         "B": _filename_part(campaign) + " - {class}",
