@@ -8,9 +8,11 @@ version = "0.1.0"
 description = "MVP do agente de enriquecimento de créditos da Sendero Invest"
 requires-python = ">=3.11"
 dependencies = [
-  "agentscope>=2.0,<3.0",
+  "agentscope[service,storage-redis,model-gemini]>=2.0,<3.0",
   "ollama>=0.4,<1.0",
   "openpyxl>=3.1,<4.0",
+  "xlrd>=2,<3",
+  "rapidfuzz>=3,<4",
   "pypdf>=5,<8",
 ]
 

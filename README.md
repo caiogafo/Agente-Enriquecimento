@@ -138,3 +138,68 @@ Qwen 2.5 — 3B`, `AgentScope + Hermes 3 — 3B` ou `Hermes Agent + Qwen 3.5 —
 4B`, sem digitação livre. O
 Hermes Agent é chamado em modo não interativo e recebe somente as evidências já
 selecionadas pelo crawler interno.
+
+### Serviço oficial AgentScope
+
+O projeto também possui um backend compatível com a Web UI oficial do
+AgentScope. Ele usa Redis para sessões, mantém os workspaces isolados em
+`data/agentscope-workspaces` e registra os especialistas CPF/CNPJ, classe,
+estratégia processual, tipo de pagamento, valores e advogados/OAB para o
+supervisor.
+
+Com Redis local disponível, inicie:
+
+```bash
+sendero-enriquecimento agent-service --host 127.0.0.1 --port 8000
+```
+
+Na Web UI oficial, informe `http://127.0.0.1:8000` como Server URL. As origens
+permitidas por padrão são somente `localhost:5173` e `127.0.0.1:5173`; altere
+`SENDERO_AGENT_CORS_ORIGINS` apenas quando houver uma origem local adicional.
+
+### Mapa geral de fontes na interface web
+
+O botão `Executar enriquecimento` usa um catálogo compartilhado em
+`data/working/mapa-fontes.sqlite`, independente da campanha. Primeiro relê as
+linhas ou páginas dos arquivos originais já localizados. Para credores novos,
+pesquisa as fontes aprendidas em outras campanhas e depois os compartilhamentos
+montados do servidor 10.100.0.3. Novas evidências alimentam o catálogo; não é
+necessário cadastrar cada falência no código. Semelhança de nomes recupera
+candidatos, mas não confirma sozinha a identidade.
+
+O catálogo armazena nomes e localizações, sem copiar CPF/CNPJ ou trechos como
+resposta definitiva. A evidência é relida e validada em cada execução. Os dois
+arquivos finais Crefisul explicitamente proibidos continuam excluídos.
+
+Uma trava compartilhada evita varreduras gerais simultâneas. Se outra descoberta
+estiver em andamento, a execução automática aguarda e retoma sem ação manual.
+A opção desmarcada por padrão `Teste rápido: somente fontes já mapeadas` permite
+testar a geração sem iniciar nem aguardar a descoberta, com pendências explícitas.
+O resultado separa CPF/CNPJ confirmados de documentos pendentes; localizar o nome
+num arquivo não equivale a localizar seu documento. Documentos ausentes,
+ilegíveis ou com identidade ambígua continuam pendentes, sem inventar números.
+
+### Gemini no enriquecimento web
+
+Configure a chave e as opções Gemini no `.env` local. Com `GEMINI_ENABLED=true`
+e chave configurada, a aplicação usa Carbon (ou Hydrogen como alternativa) nas
+pendências. Isso autoriza enviar ao Google nomes, documentos presentes nos
+trechos, referências de origem e trechos de evidências encontrados no SMB; não
+envia arquivos inteiros. A chave nunca aparece na interface, cache ou logs.
+
+A IA analisa somente pendências com evidências e tem limite configurável de
+análises (`GEMINI_MAX_CALLS_PER_RUN`, 5 por padrão). Cada análise pode ter uma chamada alternativa
+ao Hydrogen se Carbon retornar indisponibilidade ou falta de permissão.
+Erros de cota, autenticação ou rede interrompem novas análises pagas naquele
+lote; a geração dos resultados disponíveis continua. O cache em
+`data/working/<campanha>/gemini-cache` evita cobrar novamente por evidências
+idênticas nas próximas execuções, sem guardar a chave. Mudar as evidências,
+modelo ou credor invalida a reutilização daquela resposta.
+
+Cada proposta precisa citar um trecho literal de uma fonte permitida. O código
+valida o número e a associação ao credor; nomes apenas semelhantes, conflitos
+ou recortes de documentos de terceiros continuam para revisão humana. As
+propostas e referências ficam em `fila-enriquecida-servidor.json`. A IA não
+preenche os campos manuais e não altera a regra de OBS. Imagens e páginas
+digitalizadas sem texto ainda precisam de uma etapa própria de OCR; essa
+integração processa trechos textuais já encontrados.

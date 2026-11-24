@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .enrichment import is_valid_cpf_cnpj
+from .gemini import MODELS as GEMINI_MODELS, load_project_env
 
 
 SYSTEM_PROMPT = """Você é o Analista de Cessões Trabalhistas da Sendero Invest.
@@ -74,9 +75,42 @@ def _has_cession_evidence(record: dict[str, Any]) -> bool:
     return bool(record.get("reference_assignment") or record.get("assignment_evidence"))
 
 
+def _resolved_provider_and_model() -> tuple[str, str]:
+    load_project_env()
+    default_provider = (
+        "gemini"
+        if os.getenv("GEMINI_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+        and os.getenv("GEMINI_API_KEY", "").strip()
+        else "ollama"
+    )
+    provider = os.getenv("AGENTSCOPE_PROVIDER", default_provider).strip().casefold()
+    if provider == "gemini":
+        model_name = os.getenv("AGENTSCOPE_MODEL") or os.getenv("GEMINI_MODEL", "gemini-4-carbon")
+        if model_name not in GEMINI_MODELS:
+            model_name = os.getenv("GEMINI_MODEL", "gemini-4-carbon")
+        return provider, model_name
+    return provider, os.getenv("AGENTSCOPE_MODEL", "qwen2.5:14b")
+
+
 def _make_model():
-    provider = os.getenv("AGENTSCOPE_PROVIDER", "ollama").casefold()
-    model_name = os.getenv("AGENTSCOPE_MODEL", "qwen2.5:14b")
+    provider, model_name = _resolved_provider_and_model()
+    if provider == "gemini":
+        from pydantic import SecretStr
+        from agentscope.credential import GeminiCredential
+        from agentscope.model import GeminiChatModel
+
+        api_key = os.getenv("GEMINI_API_KEY", "").strip()
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY não configurada")
+        return GeminiChatModel(
+            credential=GeminiCredential(api_key=SecretStr(api_key)),
+            model=model_name,
+            parameters=GeminiChatModel.Parameters(
+                max_tokens=int(os.getenv("AGENTSCOPE_MAX_TOKENS", "2048")),
+                temperature=0.1,
+            ),
+            stream=False,
+        )
     if provider == "ollama":
         from agentscope.credential import OllamaCredential
         from agentscope.model import OllamaChatModel
@@ -105,7 +139,7 @@ def _make_model():
             model=model_name,
             stream=False,
         )
-    raise ValueError("AGENTSCOPE_PROVIDER deve ser 'ollama' ou 'openai'")
+    raise ValueError("AGENTSCOPE_PROVIDER deve ser 'gemini', 'ollama' ou 'openai'")
 
 
 def _response_text(response: Any) -> str:
@@ -277,10 +311,10 @@ def analyze_cessions_with_agentscope(
         if explicit_selection
         else [record for record in records if _has_cession_evidence(record)]
     )
-    provider = os.getenv("AGENTSCOPE_PROVIDER", "ollama")
+    provider, model_name = _resolved_provider_and_model()
     result = {
         "provider": provider,
-        "model": os.getenv("AGENTSCOPE_MODEL", "qwen2.5:14b"),
+        "model": model_name,
         "records": len(records),
         "records_sent_to_model": len(records_for_model),
         "records_without_cession_evidence": len(records) - len(records_for_model),

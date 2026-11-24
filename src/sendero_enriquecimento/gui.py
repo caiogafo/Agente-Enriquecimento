@@ -11,6 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from .agentscope_analysis import analyze_cessions_with_agentscope
 from .enrichment import enrich_queue_from_panel
+from .gemini import build_reviewer_from_env, load_project_env
 from .importer import import_targets, slug
 from .outputs import create_load_workbooks
 
@@ -30,8 +31,8 @@ def _default_panel() -> Path:
 
 def _default_template() -> Path:
     candidates = [
-        Path.home() / "Documentos" / TEMPLATE_NAME,
         _gvfs_share("originacao") / "3. TECNOLOGIA E ENRIQUECIMENTO/ORIGINAÇÃO 5.0/ENRIQUECIMENTO/TEMPLATES" / TEMPLATE_NAME,
+        Path.home() / "Documentos" / TEMPLATE_NAME,
     ]
     for candidate in candidates:
         if candidate.is_file():
@@ -61,6 +62,7 @@ class SenderoApp(tk.Tk):
 
     def __init__(self) -> None:
         super().__init__()
+        load_project_env()
         self.title("Sendero Invest — Agente de Enriquecimento")
         self.geometry("1120x760")
         self.minsize(900, 620)
@@ -73,15 +75,18 @@ class SenderoApp(tk.Tk):
         self.campaign_var = tk.StringVar()
         self.case_sheet_var = tk.StringVar()
         self.model_options = {
+            "AgentScope + Gemini 4 Carbon": ("gemini", "gemini-4-carbon"),
+            "AgentScope + Gemini 4 Neon": ("gemini", "gemini-4-neon"),
             "AgentScope + Qwen 3.5 — 4B": ("ollama", "qwen3.5:4b"),
             "AgentScope + Qwen 2.5 — 3B": ("ollama", "qwen2.5:3b"),
             "AgentScope + Hermes 3 — 3B": ("ollama", "hermes3:3b"),
             "Hermes Agent + Qwen 3.5 — 4B": ("hermes_agent", "qwen3.5:4b"),
         }
-        configured_model = os.getenv("AGENTSCOPE_MODEL", "qwen3.5:4b")
+        default_model = "gemini-4-carbon" if os.getenv("GEMINI_API_KEY", "").strip() else "qwen3.5:4b"
+        configured_model = os.getenv("AGENTSCOPE_MODEL", default_model)
         configured_label = next(
             (label for label, (_, model) in self.model_options.items() if model == configured_model),
-            "AgentScope + Qwen 3.5 — 4B",
+            "AgentScope + Gemini 4 Carbon" if os.getenv("GEMINI_API_KEY", "").strip() else "AgentScope + Qwen 3.5 — 4B",
         )
         self.model_var = tk.StringVar(value=configured_label)
         self.max_results_var = tk.IntVar(value=100)
@@ -210,7 +215,7 @@ class SenderoApp(tk.Tk):
         case_sheet = Path(self.case_sheet_var.get().strip()) if self.case_sheet_var.get().strip() else None
         project = Path.cwd()
         panel = _default_panel()
-        template = _approved_templates(campaign) or _default_template()
+        template = _default_template()
         campaign_slug = slug(campaign).lower() or "campanha"
         queue_dir = project / "data" / "working" / campaign_slug
         output_dir = project / "data" / "outputs" / campaign_slug
@@ -237,6 +242,8 @@ class SenderoApp(tk.Tk):
                 queue_dir / "fila.json",
                 queue_dir / "fila-enriquecida-servidor.json",
                 self.max_results_var.get(),
+                progress=progress,
+                identity_reviewer=build_reviewer_from_env(),
             )
             progress(
                 f"2/4 Busca concluída: {enrich_summary.get('counts', {}).get('LOCALIZADO', 0)} "
@@ -282,7 +289,13 @@ class SenderoApp(tk.Tk):
     def _enrich_panel(self) -> None:
         def run():
             _, _, _, panel, _, queue_dir, _ = self._values()
-            return enrich_queue_from_panel(panel, queue_dir / "fila.json", queue_dir / "fila-enriquecida-servidor.json", self.max_results_var.get())
+            return enrich_queue_from_panel(
+                panel,
+                queue_dir / "fila.json",
+                queue_dir / "fila-enriquecida-servidor.json",
+                self.max_results_var.get(),
+                identity_reviewer=build_reviewer_from_env(),
+            )
         self._run("Busca no Painel Sendero", run)
 
     def _analyze(self) -> None:

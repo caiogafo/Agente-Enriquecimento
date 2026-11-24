@@ -10,33 +10,165 @@
     <main class="shell">
       <header class="topbar">
         <div class="brand"><span class="brand-mark">A</span><div><strong>AgentScope</strong><small>Sendero Invest</small></div></div>
-        <div class="top-status"><span class="dot"></span> Ambiente local <span class="divider"></span> Enriquecimento</div>
+        <div class="top-status">
+          <span class="dot"></span>
+          <span id="user-badge">Acesso corporativo</span>
+          <span id="user-divider" class="divider hidden"></span>
+          <button id="logout-button" type="button" class="hidden" style="background:transparent;border:1px solid rgba(255,255,255,.2);color:#e6eef0;padding:4px 10px;border-radius:999px;cursor:pointer;font-size:12px;">Sair</button>
+        </div>
       </header>
 
-      <section class="hero">
-        <div><p class="eyebrow">WORKSPACE DE ANÁLISE</p><h1>Enriquecimento de créditos</h1><p class="lede">Conduza o fluxo completo com evidências rastreáveis: da planilha de alvos às planilhas de carga.</p></div>
-        <div class="hero-card"><span>PIPELINE</span><b>4 etapas</b><small>Importar · Buscar · Analisar · Gerar</small></div>
+      <!-- TELA 1: LOGIN POR E-MAIL CORPORATIVO (SEM SENHA) -->
+      <section id="view-login" class="card" style="max-width:540px;margin:48px auto;">
+        <div class="card-head">
+          <div class="step">01</div>
+          <div>
+            <h2>Identificação Sendero</h2>
+            <p>Informe seu e-mail corporativo para acessar o ambiente</p>
+          </div>
+        </div>
+        <form id="login-form">
+          <label>
+            E-mail corporativo
+            <input id="login-email" name="email" type="email" autocomplete="email" required />
+          </label>
+          <div id="login-error" class="hidden" style="color:#ff9fa3;margin:10px 0 0;font-size:13px;"></div>
+          <div class="actions" style="margin-top:18px;">
+            <button id="login-button" type="submit"><span>Entrar</span><span class="arrow">→</span></button>
+          </div>
+        </form>
       </section>
 
-      <form id="run-form">
+      <!-- TELA 2: SELEÇÃO DE MÓDULO -->
+      <section id="view-select" class="hidden">
+        <section class="hero">
+          <div>
+            <p class="eyebrow">SELEÇÃO DE MÓDULO</p>
+            <h1>Escolha o fluxo de trabalho</h1>
+            <p class="lede">Selecione qual tipo de planilha deseja gerar para a campanha.</p>
+          </div>
+        </section>
         <section class="grid two">
-          <article class="card"><div class="card-head"><div class="step">01</div><div><h2>Campanha</h2><p>Arquivos e identificação da fila</p></div></div>
-            <label>Nome da campanha<input name="campaign" placeholder="Ex.: BANCO CREFISUL" required /></label>
-            <label>Planilha de alvos<input type="file" name="target_file" accept=".xlsx,.xls" required /><span class="hint">A planilha é copiada para a área de trabalho local.</span></label>
-            <label>Ficha do processo <span class="muted">opcional</span><input type="file" name="case_file" accept=".xlsx,.xls" /><span class="hint">Use quando a falência/processo estiverem em uma ficha separada.</span></label>
+          <article class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <div class="card-head">
+                <div class="step">01</div>
+                <div>
+                  <h2>PLANILHA DE CARGA</h2>
+                  <p>Busca de CPF/CNPJ no SMB, Google Search PJ, Assertiva e geração das planilhas de carga</p>
+                </div>
+              </div>
+              <p class="hint" style="margin-top:8px;">Fluxo principal ativo: importa os alvos, valida CPFs/CNPJs, advogados/OAB e contatos.</p>
+            </div>
+            <div class="actions" style="margin-top:18px;">
+              <button id="open-carga-btn" type="button"><span>Abrir Planilha de Carga</span><span class="arrow">→</span></button>
+            </div>
           </article>
-          <article class="card"><div class="card-head"><div class="step">02</div><div><h2>Agente</h2><p>Modelo e profundidade da análise</p></div></div>
-            <label>Modelo<select name="model" id="model"></select></label>
-            <div class="inline-fields"><label>Máx. evidências<input name="max_results" type="number" min="1" value="100" /></label><label>Credores específicos <span class="muted">opcional</span><input name="creditors" placeholder="Nome 1, Nome 2" /></label></div>
-            <label class="check-label" style="display:flex;gap:10px;align-items:flex-start;background:#0e2325;border:1px solid #23564d;border-radius:10px;padding:11px"><input style="width:16px;margin:2px 0 0;accent-color:#48d5ae" type="checkbox" name="fast_mode" checked /><span><b>Modo rápido para fila inteira</b><small style="display:block;color:#82aaa4;font-weight:400;font-size:11px;line-height:1.4;margin-top:3px">Preserva as evidências e gera revisão humana sem executar 60 inferências locais. Para usar o AgentScope, desmarque ou informe credores específicos.</small></span></label>
-            <div class="notice"><span>✦</span><div><b>Evidência primeiro</b><p>O agente recebe somente documentos já localizados e deve citar páginas e marcar incertezas.</p></div></div>
+
+          <article class="card" style="display:flex;flex-direction:column;justify-content:space-between;opacity:.75;">
+            <div>
+              <div class="card-head">
+                <div class="step">02</div>
+                <div>
+                  <h2>PLANILHA DE ENRIQUECIMENTO</h2>
+                  <p>Enriquecimento dedicado de bases existentes</p>
+                </div>
+              </div>
+              <div class="notice" style="margin-top:12px;">
+                <span>✦</span>
+                <div>
+                  <b>Em desenvolvimento</b>
+                  <p>No momento estamos 100% focados na Planilha de Carga. Este módulo será liberado assim que a carga estiver 100% fechada.</p>
+                </div>
+              </div>
+            </div>
+            <div class="actions" style="margin-top:18px;">
+              <button id="open-enriq-btn" type="button" disabled style="opacity:.55;cursor:not-allowed;"><span>Em desenvolvimento</span></button>
+            </div>
           </article>
         </section>
-        <section class="card sources"><div class="card-head"><div class="step">03</div><div><h2>Fontes configuradas</h2><p>O pipeline usa os caminhos técnicos do projeto</p></div></div><div class="source-row"><span>Painel Sendero</span><code id="panel-path">carregando…</code></div><div class="source-row"><span>Template de carga</span><code id="template-path">carregando…</code></div></section>
-        <div class="actions"><button id="run-button" type="submit"><span>Executar enriquecimento</span><span class="arrow">→</span></button><span class="action-note">A execução acontece em segundo plano. Você poderá acompanhar cada etapa abaixo.</span></div>
-      </form>
+      </section>
 
-      <section class="card activity"><div class="activity-head"><div><p class="eyebrow">MONITORAMENTO</p><h2>Atividade do pipeline</h2></div><span id="status-pill" class="pill ready">Pronto</span></div><div id="progress-line" class="progress-line"><span></span></div><div id="logs" class="logs"><div class="empty">Envie uma planilha para iniciar o enriquecimento.</div></div><div id="result" class="result hidden"></div></section>
+      <!-- TELA 3: WORKSPACE PLANILHA DE CARGA -->
+      <section id="view-carga" class="hidden">
+        <section class="hero">
+          <div>
+            <p class="eyebrow">PLANILHA DE CARGA</p>
+            <h1>Enriquecimento de créditos</h1>
+            <p class="lede">Conduza o fluxo completo com evidências rastreáveis: da planilha de alvos às planilhas de carga.</p>
+          </div>
+          <div class="hero-card" style="display:flex;flex-direction:column;gap:8px;align-items:flex-start;">
+            <span>PIPELINE</span>
+            <b>3 etapas</b>
+            <small>Importar · Buscar · Gerar</small>
+            <button id="back-to-select" type="button" style="margin-top:6px;background:transparent;border:1px solid rgba(255,255,255,.22);color:#e6eef0;padding:5px 10px;border-radius:8px;cursor:pointer;font-size:12px;">← Trocar módulo</button>
+          </div>
+        </section>
+
+        <form id="run-form">
+          <input type="hidden" id="form-user-email" name="user_email" value="" />
+          <section class="grid two">
+            <article class="card"><div class="card-head"><div class="step">01</div><div><h2>Campanha</h2><p>Arquivos e identificação da fila</p></div></div>
+              <label>Nome da campanha / falência<input name="campaign" placeholder="Ex.: BANCO CREFISUL" required /></label>
+              <label>Planilha de alvos<input type="file" name="target_file" accept=".xlsx,.xls" required /><span class="hint">A planilha é copiada para a área de trabalho local.</span></label>
+              <label>Ficha do processo <span class="muted">opcional</span><input type="file" name="case_file" accept=".xlsx,.xls" /><span class="hint">Use quando a falência/processo estiverem em uma ficha separada.</span></label>
+              <label>Cidade da empresa falida <span class="muted">opcional</span><input name="bankrupt_city" placeholder="Ex.: São Paulo (auto pelo CNPJ se vazio)" /></label>
+              <div class="grid two" style="gap:10px;margin-top:4px;">
+                <label>Escritório <span class="muted">opcional</span>
+                  <select name="office">
+                    <option value="">(Deixar em branco)</option>
+                    <option value="MARCELO" selected>MARCELO</option>
+                    <option value="IDBT">IDBT</option>
+                    <option value="BRABES">BRABES</option>
+                    <option value="THIAGO">THIAGO</option>
+                    <option value="CRUZ&CAMPOS">CRUZ&amp;CAMPOS</option>
+                    <option value="ZUGNO & PEÑA">ZUGNO &amp; PEÑA</option>
+                  </select>
+                </label>
+                <label>Cessionária <span class="muted">opcional</span>
+                  <select name="assignee">
+                    <option value="">(Deixar em branco)</option>
+                    <option value="FIDC NOX" selected>FIDC NOX</option>
+                    <option value="LUTÈCE">LUTÈCE</option>
+                    <option value="ATIVOS">ATIVOS</option>
+                    <option value="CONEXCRED">CONEXCRED</option>
+                    <option value="FIDC DES SABLES">FIDC DES SABLES</option>
+                    <option value="MEZTLI">MEZTLI</option>
+                    <option value="SENDERO">SENDERO</option>
+                    <option value="ACE CAPITAL">ACE CAPITAL</option>
+                  </select>
+                </label>
+              </div>
+            </article>
+            <article class="card"><div class="card-head"><div class="step">02</div><div><h2>Busca controlada</h2><p>Fontes permitidas, IA e Assertiva</p></div></div>
+              <input type="hidden" name="model" value="pipeline-controlado" />
+              <label>Máx. evidências<input name="max_results" type="number" min="1" value="100" /></label>
+              <label style="flex-direction:row;align-items:center;gap:10px;cursor:pointer;">
+                <input type="checkbox" name="include_analitico" value="1" style="width:auto;margin:0;" />
+                <span>Usar base Analítico <span class="muted">(publico/Analitico — opcional)</span></span>
+              </label>
+              <label style="flex-direction:row;align-items:center;gap:10px;cursor:pointer;">
+                <input type="checkbox" name="enable_web_search" value="1" checked style="width:auto;margin:0;" />
+                <span>Buscar CNPJs pendentes via Google Search <span class="muted">(Gemini)</span></span>
+              </label>
+              <label style="flex-direction:row;align-items:center;gap:10px;cursor:pointer;">
+                <input type="checkbox" name="enable_assertiva" value="1" checked style="width:auto;margin:0;" />
+                <span>Assertiva: Telefones, E-mails e CPF em último caso <span class="muted">(Casos 1, 2 e 3)</span></span>
+              </label>
+              <div class="notice"><span>✦</span><div><b>Busca focada na falência + SMB automático</b><p>Monta os compartilhamentos SMB automaticamente (via <code>gio mount</code>) se necessário e busca somente nas pastas da falência informada (mantendo excluídas as planilhas proibidas).</p></div></div>
+              <div class="notice"><span>✦</span><div><b>Assertiva (último caso CPF + contatos)</b><p>CPF pela Assertiva só entra nos 3 casos autorizados (único retorno, único na cidade da falida ou histórico profissional compatível), sempre justificado em <b>Obs</b>. Telefones e e-mails preenchem as colunas correspondentes.</p></div></div>
+            </article>
+          </section>
+          <div class="actions" style="flex-wrap:wrap;">
+            <button id="run-button" type="submit"><span>Executar enriquecimento</span><span class="arrow">→</span></button>
+            <button id="lawyers-only-button" type="button" style="background:transparent;border:1px solid rgba(56,217,169,.55);color:#e6eef0;padding:13px 18px;border-radius:12px;cursor:pointer;font-weight:600;"><span>Buscar apenas advogados</span></button>
+            <span class="action-note">A execução acontece em segundo plano. Você poderá acompanhar cada etapa abaixo.</span>
+          </div>
+        </form>
+
+        <section class="card activity"><div class="activity-head"><div><p class="eyebrow">MONITORAMENTO</p><h2>Atividade do pipeline</h2></div><span id="status-pill" class="pill ready">Pronto</span></div><div id="progress-line" class="progress-line"><span></span></div><div id="logs" class="logs"><div class="empty">Envie uma planilha para iniciar o enriquecimento.</div></div><div id="result" class="result hidden"></div></section>
+      </section>
+
       <footer>AgentScope local · Os arquivos originais não são sobrescritos.</footer>
     </main>
     <script src="/app.js"></script>

@@ -7,6 +7,7 @@ from pathlib import Path
 from .document_search import search_documents
 from .enrichment import enrich_queue, enrich_queue_from_panel, extract_queue_fields
 from .agentscope_analysis import analyze_cessions_with_agentscope
+from .gemini import build_reviewer_from_env, load_project_env
 from .importer import import_targets
 from .outputs import create_load_workbooks
 
@@ -46,6 +47,12 @@ def main() -> None:
     web_parser = subparsers.add_parser("web", help="abre a interface web local")
     web_parser.add_argument("--host", default="127.0.0.1")
     web_parser.add_argument("--port", type=int, default=8765)
+
+    service_parser = subparsers.add_parser(
+        "agent-service", help="inicia o serviço oficial AgentScope"
+    )
+    service_parser.add_argument("--host", default="127.0.0.1")
+    service_parser.add_argument("--port", type=int, default=8000)
 
     inspect_parser = subparsers.add_parser(
         "inspect-workbook", help="inspeciona uma planilha sem modificá-la"
@@ -128,6 +135,11 @@ def main() -> None:
         default=None,
         help="planilha de advogados e cessões dentro do Painel Sendero",
     )
+    panel_parser.add_argument(
+        "--no-gemini",
+        action="store_true",
+        help="desabilita a revisão por IA Gemini nesta execução",
+    )
 
     agent_parser = subparsers.add_parser(
         "analyze-cessions-agent",
@@ -137,6 +149,7 @@ def main() -> None:
     agent_parser.add_argument("--output", type=Path, required=True)
     agent_parser.add_argument("--creditor", action="append", dest="creditors", default=[])
 
+    load_project_env()
     args = parser.parse_args()
     if args.command == "gui":
         from .gui import main as gui_main
@@ -144,6 +157,9 @@ def main() -> None:
     elif args.command == "web":
         from .web import main as web_main
         web_main(args.host, args.port)
+    elif args.command == "agent-service":
+        from .agent_service import main as service_main
+        service_main(args.host, args.port)
     elif args.command == "inspect-workbook":
         print(json.dumps(inspect_workbook(args.path), ensure_ascii=False, indent=2, default=str))
     elif args.command == "import-targets":
@@ -207,7 +223,6 @@ def main() -> None:
                 args.queue,
                 args.output,
                 args.max_results,
-                args.reference_workbook,
             )
         except (FileNotFoundError, ValueError) as error:
             raise SystemExit(str(error)) from error
@@ -220,11 +235,14 @@ def main() -> None:
         print(json.dumps(result, ensure_ascii=False, indent=2))
     elif args.command == "enrich-queue-from-panel":
         try:
+            reviewer = None if args.no_gemini else build_reviewer_from_env()
             result = enrich_queue_from_panel(
                 args.panel_root,
                 args.queue,
                 args.output,
                 args.max_results,
+                reference_workbook=args.reference_workbook,
+                identity_reviewer=reviewer,
             )
         except (FileNotFoundError, ValueError) as error:
             raise SystemExit(str(error)) from error
